@@ -71,3 +71,39 @@ public class UpdateMillBatchCommandValidator : AbstractValidator<UpdateMillBatch
         RuleFor(x => x.Data).NotNull().SetValidator(new UpsertMillBatchPayloadValidator());
     }
 }
+
+public class UpsertSeasonMillPayloadValidator : AbstractValidator<UpsertSeasonMillPayload>
+{
+    public UpsertSeasonMillPayloadValidator()
+    {
+        RuleFor(x => x.Name).NotEmpty().MaximumLength(200);
+        RuleFor(x => x.Location).MaximumLength(200);
+        RuleFor(x => x.DefaultPaymentMethod).IsInEnum();
+        RuleFor(x => x.DefaultRetainedPercent).InclusiveBetween(0m, 100m).MaxDecimalPlaces(2)
+            .When(x => x.DefaultRetainedPercent.HasValue);
+        RuleFor(x => x.DefaultCashRatePerKgOlives).GreaterThanOrEqualTo(0m).LessThanOrEqualTo(50m).MaxDecimalPlaces(4)
+            .When(x => x.DefaultCashRatePerKgOlives.HasValue);
+        RuleFor(x => x.DefaultCashVatRate).InclusiveBetween(0m, 100m).MaxDecimalPlaces(2);
+        RuleFor(x => x.DefaultExtractionTempClass).IsInEnum();
+        RuleFor(x => x.Notes).MaximumLength(1000);
+    }
+}
+
+public class CreateSeasonMillCommandValidator : AbstractValidator<CreateSeasonMillCommand>
+{
+    public CreateSeasonMillCommandValidator()
+    {
+        RuleFor(x => x.SeasonId).NotEmpty();
+        RuleFor(x => x.Data).NotNull().SetValidator(new UpsertSeasonMillPayloadValidator());
+    }
+}
+
+public class UpdateSeasonMillCommandValidator : AbstractValidator<UpdateSeasonMillCommand>
+{
+    public UpdateSeasonMillCommandValidator()
+    {
+        RuleFor(x => x.SeasonId).NotEmpty();
+        RuleFor(x => x.MillId).NotEmpty();
+        RuleFor(x => x.Data).NotNull().SetValidator(new UpsertSeasonMillPayloadValidator());
+    }
+}

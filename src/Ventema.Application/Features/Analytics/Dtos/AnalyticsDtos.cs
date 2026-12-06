@@ -20,6 +20,13 @@ public record FieldSeasonAnalyticsDto(
     string FieldName,
     FieldOwnershipType OwnershipType,
     decimal RentOilPaidKg,
+    decimal YourOilSharePercent,
+    decimal YourExpenseSharePercent,
+    decimal YourNetOilKg,
+    decimal YourNetOilLiters,
+    decimal YourNetOilTins,
+    decimal YourCashExpenses,
+    decimal? YourCashBreakEvenPerKgOil,
     decimal? AreaStremmata,
     int? TotalTrees,
     int? ProductiveTrees,
@@ -47,6 +54,21 @@ public record FieldSeasonAnalyticsDto(
     int DataCompletenessPercent,
     IReadOnlyList<string> MissingHintCodes);
 
+public record MillAnalyticsDto(
+    Guid? SeasonMillId,
+    string MillName,
+    int BatchesCount,
+    decimal OlivesPressedKg,
+    decimal GrossOilKg,
+    decimal NetOilKg,
+    decimal NetOilLiters,
+    decimal NetOilTins,
+    decimal? AverageYieldPercent,
+    decimal? AverageAcidityPercent,
+    decimal? BestAcidityPercent,
+    decimal MillRetainedOilKg,
+    decimal MillCashFees);
+
 public record SeasonAnalyticsDashboardDto(
     Guid SeasonId,
     string SeasonName,
@@ -58,18 +80,28 @@ public record SeasonAnalyticsDashboardDto(
     decimal TotalNetOilKg,
     decimal TotalNetOilLiters,
     decimal TotalNetOilTins,
+    decimal TotalOilRentPaidKg,
+    decimal TotalMisakaPartnerOilKg,
+    decimal YourNetOilShareKg,
+    decimal YourNetOilShareLiters,
+    decimal YourNetOilShareTins,
     decimal? OverallExtractionYieldPercent,
     decimal TotalOilSoldKg,
     decimal RemainingUnsoldOilKg,
+    decimal YourRemainingUnsoldOilKg,
     decimal TotalSalesRevenueNet,
     decimal TotalSalesVat,
     decimal TotalSalesRevenueGross,
     ExpenseBreakdownDto Expenses,
+    decimal YourCashExpenses,
     decimal? OverallCashBreakEvenPerKgOil,
+    decimal? YourCashBreakEvenPerKgOil,
     decimal? OverallEconomicBreakEvenPerKgOil,
     decimal RealizedCashNetProfit,
+    decimal YourRealizedNetProfit,
     decimal RealizedEconomicNetProfit,
-    IReadOnlyList<FieldSeasonAnalyticsDto> Fields);
+    IReadOnlyList<FieldSeasonAnalyticsDto> Fields,
+    IReadOnlyList<MillAnalyticsDto> ByMill);
 
 public record SeasonTrendPointDto(
     Guid SeasonId,

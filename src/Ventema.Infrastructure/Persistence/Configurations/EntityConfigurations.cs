@@ -164,6 +164,28 @@ public class HarvestLogConfiguration : IEntityTypeConfiguration<HarvestLog>
     }
 }
 
+public class SeasonMillConfiguration : IEntityTypeConfiguration<SeasonMill>
+{
+    public void Configure(EntityTypeBuilder<SeasonMill> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.Name).HasMaxLength(200).IsRequired();
+        builder.Property(x => x.Location).HasMaxLength(200);
+        builder.Property(x => x.DefaultRetainedPercent).HasPrecision(5, 2);
+        builder.Property(x => x.DefaultCashRatePerKgOlives).HasPrecision(8, 4);
+        builder.Property(x => x.DefaultCashVatRate).HasPrecision(5, 2);
+        builder.Property(x => x.Notes).HasMaxLength(1000);
+
+        builder.HasIndex(x => new { x.SeasonId, x.Name }).IsUnique();
+
+        builder.HasOne(x => x.Season)
+            .WithMany(s => s.Mills)
+            .HasForeignKey(x => x.SeasonId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
+
 public class MillBatchConfiguration : IEntityTypeConfiguration<MillBatch>
 {
     public void Configure(EntityTypeBuilder<MillBatch> builder)
@@ -188,6 +210,11 @@ public class MillBatchConfiguration : IEntityTypeConfiguration<MillBatch>
             .WithMany(s => s.MillBatches)
             .HasForeignKey(x => x.SeasonId)
             .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.SeasonMill)
+            .WithMany(m => m.Batches)
+            .HasForeignKey(x => x.SeasonMillId)
+            .OnDelete(DeleteBehavior.SetNull);
 
         builder.HasOne(x => x.CreatedByUser)
             .WithMany()
@@ -299,5 +326,29 @@ public class OilSaleConfiguration : IEntityTypeConfiguration<OilSale>
             .WithMany(f => f.DirectOilSales)
             .HasForeignKey(x => x.FieldId)
             .OnDelete(DeleteBehavior.SetNull);
+    }
+}
+
+public class OilDistributionConfiguration : IEntityTypeConfiguration<OilDistribution>
+{
+    public void Configure(EntityTypeBuilder<OilDistribution> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.Property(x => x.Id).ValueGeneratedNever();
+        builder.Property(x => x.RecipientName).HasMaxLength(200);
+        builder.Property(x => x.QuantityOilKg).HasPrecision(12, 2);
+        builder.Property(x => x.Notes).HasMaxLength(1500);
+
+        builder.HasOne(x => x.Season)
+            .WithMany()
+            .HasForeignKey(x => x.SeasonId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasOne(x => x.Field)
+            .WithMany()
+            .HasForeignKey(x => x.FieldId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.HasIndex(x => new { x.SeasonId, x.FieldId });
     }
 }

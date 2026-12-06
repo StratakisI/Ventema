@@ -4,6 +4,28 @@ using Ventema.Domain.Enums;
 
 namespace Ventema.Application.Features.Mill;
 
+public record SeasonMillDto(
+    Guid Id,
+    Guid SeasonId,
+    string Name,
+    string? Location,
+    MillPaymentMethod DefaultPaymentMethod,
+    decimal? DefaultRetainedPercent,
+    decimal? DefaultCashRatePerKgOlives,
+    decimal DefaultCashVatRate,
+    ExtractionTemperatureClass DefaultExtractionTempClass,
+    string? Notes);
+
+public record UpsertSeasonMillPayload(
+    string Name,
+    string? Location = null,
+    MillPaymentMethod DefaultPaymentMethod = MillPaymentMethod.OilRetention,
+    decimal? DefaultRetainedPercent = 10m,
+    decimal? DefaultCashRatePerKgOlives = null,
+    decimal DefaultCashVatRate = 13m,
+    ExtractionTemperatureClass DefaultExtractionTempClass = ExtractionTemperatureClass.ColdExtraction,
+    string? Notes = null);
+
 public record MillBatchFieldDto(
     Guid Id,
     Guid FieldId,
@@ -19,6 +41,7 @@ public record MillBatchFieldDto(
 public record MillBatchDto(
     Guid Id,
     Guid SeasonId,
+    Guid? SeasonMillId,
     DateOnly MillDate,
     string? MillName,
     decimal OlivesWeightKg,
@@ -75,7 +98,24 @@ public record UpsertMillBatchPayload(
     decimal? ExtractionTempCelsius = null,
     MillAllocationMode AllocationMode = MillAllocationMode.SingleField,
     IReadOnlyList<MillFieldAllocationInput>? FieldAllocations = null,
-    string? Notes = null);
+    string? Notes = null,
+    Guid? SeasonMillId = null);
+
+public static class SeasonMillMapper
+{
+    public static SeasonMillDto ToDto(SeasonMill m) =>
+        new(
+            m.Id,
+            m.SeasonId,
+            m.Name,
+            m.Location,
+            m.DefaultPaymentMethod,
+            m.DefaultRetainedPercent,
+            m.DefaultCashRatePerKgOlives,
+            m.DefaultCashVatRate,
+            m.DefaultExtractionTempClass,
+            m.Notes);
+}
 
 public static class MillBatchMapper
 {
@@ -83,8 +123,9 @@ public static class MillBatchMapper
         new(
             b.Id,
             b.SeasonId,
+            b.SeasonMillId,
             b.MillDate,
-            b.MillName,
+            b.SeasonMill?.Name ?? b.MillName,
             b.OlivesWeightKg,
             b.OilProducedKg,
             OliveUnits.OilKgToLiters(b.OilProducedKg),

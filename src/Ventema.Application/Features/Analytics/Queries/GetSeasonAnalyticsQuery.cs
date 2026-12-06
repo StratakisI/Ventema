@@ -34,6 +34,7 @@ public class GetSeasonAnalyticsQueryHandler(
         var fields = await dbContext.Fields
             .AsNoTracking()
             .Include(f => f.TreeGroups)
+            .Include(f => f.Stakeholders)
             .Where(f => accessibleFieldIds.Contains(f.Id) &&
                         (f.OwnerId == season.OwnerId || f.OwnerId == userId))
             .OrderBy(f => f.Name)
@@ -48,6 +49,7 @@ public class GetSeasonAnalyticsQueryHandler(
 
         var millBatches = await dbContext.MillBatches
             .AsNoTracking()
+            .Include(b => b.SeasonMill)
             .Include(b => b.FieldAllocations)
             .Where(b => b.SeasonId == season.Id &&
                         (isSeasonOwner || b.FieldAllocations.Any(a => fieldIds.Contains(a.FieldId))))
@@ -77,7 +79,8 @@ public class GetSeasonAnalyticsQueryHandler(
             careLogs.Where(c => c.FieldId == f.Id).ToList(),
             waterLogs.Where(w => w.FieldId == f.Id).ToList(),
             sales.Where(s => s.FieldId == f.Id).ToList(),
-            wage)).ToList();
+            wage,
+            userId)).ToList();
 
         var totalHarvestEstKg = harvestLogs.Sum(h => h.EstimatedTotalKg ?? 0m);
         var totalMillOlivesKg = isSeasonOwner
@@ -128,6 +131,45 @@ public class GetSeasonAnalyticsQueryHandler(
         var revVat = sales.Sum(s => s.VatAmount);
         var revGross = sales.Sum(s => s.TotalGross);
 
+        var totalOilRentPaidKg = Math.Round(fieldDtos.Sum(f => f.RentOilPaidKg), 2, MidpointRounding.AwayFromZero);
+        var totalMisakaPartnerOilKg = Math.Round(
+            fieldDtos.Where(f => f.OwnershipType == FieldOwnershipType.Misaka)
+                .Sum(f => Math.Max(0m, f.NetOilKg - f.YourNetOilKg)),
+            2,
+            MidpointRounding.AwayFromZero);
+
+        var unallocatedNetOilKg = Math.Max(0m, totalNetOilKg - fieldDtos.Sum(f => f.NetOilKg));
+        var yourNetOilShareKg = Math.Round(fieldDtos.Sum(f => f.YourNetOilKg) + unallocatedNetOilKg, 2, MidpointRounding.AwayFromZero);
+
+        var unallocatedMillCash = Math.Max(0m, totalMillCash - fieldDtos.Sum(f => f.Expenses.MillCashFees));
+        var yourCashExpenses = Math.Round(fieldDtos.Sum(f => f.YourCashExpenses) + unallocatedMillCash, 2, MidpointRounding.AwayFromZero);
+
+        decimal? yourCashBreakEven = yourNetOilShareKg > 0m
+            ? Math.Round(yourCashExpenses / yourNetOilShareKg, 2, MidpointRounding.AwayFromZero)
+            : null;
+
+        var fieldDtoById = fieldDtos.ToDictionary(f => f.FieldId);
+        var yourSoldKg = 0m;
+        var yourRevNet = 0m;
+        foreach (var sale in sales)
+        {
+            var shareFactor = 1m;
+            if (sale.FieldId.HasValue &&
+                fieldDtoById.TryGetValue(sale.FieldId.Value, out var fDto) &&
+                fDto.OwnershipType == FieldOwnershipType.Misaka)
+            {
+                shareFactor = fDto.YourOilSharePercent / 100m;
+            }
+
+            yourSoldKg += sale.QuantityOilKg * shareFactor;
+            yourRevNet += sale.SubtotalNet * shareFactor;
+        }
+
+        yourSoldKg = Math.Round(yourSoldKg, 2, MidpointRounding.AwayFromZero);
+        yourRevNet = Math.Round(yourRevNet, 2, MidpointRounding.AwayFromZero);
+        var yourRemainingOilKg = Math.Max(0m, Math.Round(yourNetOilShareKg - yourSoldKg, 2, MidpointRounding.AwayFromZero));
+        var yourRealizedNetProfit = Math.Round(yourRevNet - yourCashExpenses, 2, MidpointRounding.AwayFromZero);
+
         var (seasonCompleteness, seasonHints) = EvaluateCompleteness(
             hasDimensions: fields.Count > 0 && fields.All(f => f.AreaStremmata.HasValue && f.TotalTreeCount.HasValue),
             hasHarvests: harvestLogs.Count > 0,
@@ -147,18 +189,72 @@ public class GetSeasonAnalyticsQueryHandler(
             TotalNetOilKg: totalNetOilKg,
             TotalNetOilLiters: OliveUnits.OilKgToLiters(totalNetOilKg),
             TotalNetOilTins: OliveUnits.OilKgToTins(totalNetOilKg),
+            TotalOilRentPaidKg: totalOilRentPaidKg,
+            TotalMisakaPartnerOilKg: totalMisakaPartnerOilKg,
+            YourNetOilShareKg: yourNetOilShareKg,
+            YourNetOilShareLiters: OliveUnits.OilKgToLiters(yourNetOilShareKg),
+            YourNetOilShareTins: OliveUnits.OilKgToTins(yourNetOilShareKg),
             OverallExtractionYieldPercent: overallYield,
             TotalOilSoldKg: totalSoldKg,
             RemainingUnsoldOilKg: remainingOilKg,
+            YourRemainingUnsoldOilKg: yourRemainingOilKg,
             TotalSalesRevenueNet: revNet,
             TotalSalesVat: revVat,
             TotalSalesRevenueGross: revGross,
             Expenses: overallExpenses,
+            YourCashExpenses: yourCashExpenses,
             OverallCashBreakEvenPerKgOil: cashBreakEven,
+            YourCashBreakEvenPerKgOil: yourCashBreakEven,
             OverallEconomicBreakEvenPerKgOil: econBreakEven,
             RealizedCashNetProfit: revNet - overallExpenses.TotalCashExpenses,
+            YourRealizedNetProfit: yourRealizedNetProfit,
             RealizedEconomicNetProfit: revNet - overallExpenses.TotalEconomicCost,
-            Fields: fieldDtos);
+            Fields: fieldDtos,
+            ByMill: BuildMillAnalytics(millBatches));
+    }
+
+    private static IReadOnlyList<MillAnalyticsDto> BuildMillAnalytics(IReadOnlyList<MillBatch> batches)
+    {
+        return batches
+            .GroupBy(b => new
+            {
+                b.SeasonMillId,
+                Name = (b.SeasonMill?.Name ?? b.MillName ?? "Unspecified").Trim()
+            })
+            .Select(g =>
+            {
+                var olives = g.Sum(x => x.OlivesWeightKg);
+                var grossOil = g.Sum(x => x.OilProducedKg);
+                var netOil = g.Sum(x => x.NetOilReceivedKg);
+                decimal? avgYield = olives > 0m
+                    ? Math.Round(grossOil / olives * 100m, 2, MidpointRounding.AwayFromZero)
+                    : null;
+
+                var acidities = g.Where(x => x.AcidityPercent.HasValue)
+                    .Select(x => x.AcidityPercent!.Value)
+                    .ToList();
+                decimal? avgAcidity = acidities.Count > 0
+                    ? Math.Round(acidities.Average(), 2, MidpointRounding.AwayFromZero)
+                    : null;
+                decimal? bestAcidity = acidities.Count > 0 ? acidities.Min() : null;
+
+                return new MillAnalyticsDto(
+                    SeasonMillId: g.Key.SeasonMillId,
+                    MillName: g.Key.Name,
+                    BatchesCount: g.Count(),
+                    OlivesPressedKg: olives,
+                    GrossOilKg: grossOil,
+                    NetOilKg: netOil,
+                    NetOilLiters: OliveUnits.OilKgToLiters(netOil),
+                    NetOilTins: OliveUnits.OilKgToTins(netOil),
+                    AverageYieldPercent: avgYield,
+                    AverageAcidityPercent: avgAcidity,
+                    BestAcidityPercent: bestAcidity,
+                    MillRetainedOilKg: g.Sum(x => x.MillRetainedOilKg),
+                    MillCashFees: g.Sum(x => x.MillCashFeeTotal));
+            })
+            .OrderByDescending(m => m.OlivesPressedKg)
+            .ToList();
     }
 
     private static FieldSeasonAnalyticsDto BuildFieldAnalytics(
@@ -168,7 +264,8 @@ public class GetSeasonAnalyticsQueryHandler(
         IReadOnlyList<FieldCareLog> fieldCare,
         IReadOnlyList<WaterLog> fieldWater,
         IReadOnlyList<OilSale> fieldSales,
-        decimal assumedFamilyDailyWage)
+        decimal assumedFamilyDailyWage,
+        Guid userId)
     {
         var allocations = allBatches
             .SelectMany(b => b.FieldAllocations.Select(a => (Batch: b, Alloc: a)))
@@ -245,6 +342,38 @@ public class GetSeasonAnalyticsQueryHandler(
             ? Math.Round(expenses.TotalEconomicCost / netOilKg, 2, MidpointRounding.AwayFromZero)
             : null;
 
+        var yourOilPercent = 100m;
+        var yourExpensePercent = 100m;
+        if (field.OwnershipType == FieldOwnershipType.Misaka)
+        {
+            if (field.OwnerId == userId)
+            {
+                yourOilPercent = Math.Max(0m, 100m - field.Stakeholders.Sum(s => s.NetOilSharePercent));
+                yourExpensePercent = Math.Max(0m, 100m - field.Stakeholders.Sum(s => s.ExpenseSharePercent));
+            }
+            else
+            {
+                var stakeholder = field.Stakeholders.FirstOrDefault(s => s.UserId == userId);
+                yourOilPercent = stakeholder?.NetOilSharePercent ?? 0m;
+                yourExpensePercent = stakeholder?.ExpenseSharePercent ?? 0m;
+            }
+        }
+
+        var yourNetOilKg = field.OwnershipType switch
+        {
+            FieldOwnershipType.RentedOilPerTree => Math.Max(0m, Math.Round(netOilKg - rentOilPaidKg, 2, MidpointRounding.AwayFromZero)),
+            FieldOwnershipType.Misaka => Math.Round(netOilKg * (yourOilPercent / 100m), 2, MidpointRounding.AwayFromZero),
+            _ => netOilKg
+        };
+
+        var yourCashExpenses = field.OwnershipType == FieldOwnershipType.Misaka
+            ? Math.Round(expenses.TotalCashExpenses * (yourExpensePercent / 100m), 2, MidpointRounding.AwayFromZero)
+            : expenses.TotalCashExpenses;
+
+        decimal? yourCashBreakEven = yourNetOilKg > 0m
+            ? Math.Round(yourCashExpenses / yourNetOilKg, 2, MidpointRounding.AwayFromZero)
+            : null;
+
         var (completeness, hints) = EvaluateCompleteness(
             hasDimensions: field.AreaStremmata.HasValue && field.TotalTreeCount.HasValue,
             hasHarvests: fieldHarvests.Count > 0,
@@ -258,6 +387,13 @@ public class GetSeasonAnalyticsQueryHandler(
             FieldName: field.Name,
             OwnershipType: field.OwnershipType,
             RentOilPaidKg: rentOilPaidKg,
+            YourOilSharePercent: yourOilPercent,
+            YourExpenseSharePercent: yourExpensePercent,
+            YourNetOilKg: yourNetOilKg,
+            YourNetOilLiters: OliveUnits.OilKgToLiters(yourNetOilKg),
+            YourNetOilTins: OliveUnits.OilKgToTins(yourNetOilKg),
+            YourCashExpenses: yourCashExpenses,
+            YourCashBreakEvenPerKgOil: yourCashBreakEven,
             AreaStremmata: field.AreaStremmata,
             TotalTrees: field.TotalTreeCount,
             ProductiveTrees: productiveTrees,

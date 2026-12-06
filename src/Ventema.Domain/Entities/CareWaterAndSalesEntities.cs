@@ -79,3 +79,19 @@ public class OilSale : BaseAuditableEntity
         TotalGross = SubtotalNet + VatAmount;
     }
 }
+
+public class OilDistribution : BaseAuditableEntity
+{
+    public Guid SeasonId { get; set; }
+    public HarvestSeason Season { get; set; } = null!;
+
+    public Guid FieldId { get; set; }
+    public Field Field { get; set; } = null!;
+
+    public OilDistributionType DistributionType { get; set; }
+    public Guid? StakeholderId { get; set; }
+    public string? RecipientName { get; set; }
+    public DateOnly DeliveryDate { get; set; }
+    public decimal QuantityOilKg { get; set; }
+    public string? Notes { get; set; }
+}

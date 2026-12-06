@@ -23,6 +23,40 @@ public record OilSaleDto(
     decimal TotalGross,
     string? Notes);
 
+public record OilDistributionDto(
+    Guid Id,
+    Guid SeasonId,
+    Guid FieldId,
+    string FieldName,
+    OilDistributionType DistributionType,
+    Guid? StakeholderId,
+    string? RecipientName,
+    DateOnly DeliveryDate,
+    decimal QuantityOilKg,
+    decimal QuantityOilLiters,
+    decimal QuantityOilTins,
+    string? Notes);
+
+public record FieldOilObligationDto(
+    Guid FieldId,
+    string FieldName,
+    FieldOwnershipType OwnershipType,
+    OilDistributionType DistributionType,
+    Guid? StakeholderId,
+    string? DefaultRecipientName,
+    decimal OwedOilKg,
+    decimal DeliveredOilKg,
+    decimal PendingOilKg);
+
+public record CreateOilDistributionPayload(
+    Guid FieldId,
+    OilDistributionType DistributionType,
+    DateOnly DeliveryDate,
+    decimal QuantityOilKg,
+    Guid? StakeholderId = null,
+    string? RecipientName = null,
+    string? Notes = null);
+
 public record SeasonSalesOverviewDto(
     Guid SeasonId,
     decimal TotalNetOilProducedKg,
@@ -35,7 +69,16 @@ public record SeasonSalesOverviewDto(
     decimal TotalRevenueNet,
     decimal TotalVatCollected,
     decimal TotalRevenueGross,
-    IReadOnlyList<OilSaleDto> Entries);
+    IReadOnlyList<OilSaleDto> Entries,
+    decimal YourNetOilKg,
+    decimal YourRemainingUnsoldOilKg,
+    decimal YourRemainingUnsoldOilTins,
+    decimal OilRentOwedKg,
+    decimal OilRentDeliveredKg,
+    decimal MisakaPartnerOilOwedKg,
+    decimal MisakaPartnerOilDeliveredKg,
+    IReadOnlyList<FieldOilObligationDto> Obligations,
+    IReadOnlyList<OilDistributionDto> Distributions);
 
 public record UpsertOilSalePayload(
     DateOnly SaleDate,
@@ -88,4 +131,22 @@ public static class OilSaleMapper
 
         entity.RecalculateAmounts();
     }
+}
+
+public static class OilDistributionMapper
+{
+    public static OilDistributionDto ToDto(OilDistribution d, string? fieldNameOverride = null) =>
+        new(
+            d.Id,
+            d.SeasonId,
+            d.FieldId,
+            fieldNameOverride ?? d.Field?.Name ?? string.Empty,
+            d.DistributionType,
+            d.StakeholderId,
+            d.RecipientName,
+            d.DeliveryDate,
+            d.QuantityOilKg,
+            OliveUnits.OilKgToLiters(d.QuantityOilKg),
+            OliveUnits.OilKgToTins(d.QuantityOilKg),
+            d.Notes);
 }

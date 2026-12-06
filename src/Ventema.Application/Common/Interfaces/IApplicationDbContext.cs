@@ -13,10 +13,12 @@ public interface IApplicationDbContext
     DbSet<SeasonFieldPlan> SeasonFieldPlans { get; }
     DbSet<HarvestLog> HarvestLogs { get; }
     DbSet<MillBatch> MillBatches { get; }
+    DbSet<SeasonMill> SeasonMills { get; }
     DbSet<MillBatchField> MillBatchFields { get; }
     DbSet<FieldCareLog> FieldCareLogs { get; }
     DbSet<WaterLog> WaterLogs { get; }
     DbSet<OilSale> OilSales { get; }
+    DbSet<OilDistribution> OilDistributions { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

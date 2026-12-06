@@ -200,3 +200,9 @@ public enum WaterSourceType
     Irrigation = 0,
     Rainfall = 1
 }
+
+public enum OilDistributionType
+{
+    OilRent = 0,
+    MisakaShare = 1
+}
