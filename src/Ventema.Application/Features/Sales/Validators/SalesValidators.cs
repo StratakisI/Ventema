@@ -1,4 +1,5 @@
 using FluentValidation;
+using Ventema.Application.Common.Behaviors;
 
 namespace Ventema.Application.Features.Sales;
 
@@ -6,11 +7,11 @@ public class UpsertOilSalePayloadValidator : AbstractValidator<UpsertOilSalePayl
 {
     public UpsertOilSalePayloadValidator()
     {
-        RuleFor(x => x.QuantityOilKg).GreaterThan(0m).LessThanOrEqualTo(5000000m);
-        RuleFor(x => x.PricePerKgNet).GreaterThanOrEqualTo(0m).LessThanOrEqualTo(500m);
+        RuleFor(x => x.QuantityOilKg).GreaterThan(0m).LessThanOrEqualTo(5000000m).MaxDecimalPlaces(2);
+        RuleFor(x => x.PricePerKgNet).GreaterThanOrEqualTo(0m).LessThanOrEqualTo(500m).MaxDecimalPlaces(3);
         RuleFor(x => x.BuyerType).IsInEnum();
         RuleFor(x => x.BuyerName).MaximumLength(200);
-        RuleFor(x => x.VatRate).InclusiveBetween(0m, 100m)
+        RuleFor(x => x.VatRate).InclusiveBetween(0m, 100m).MaxDecimalPlaces(2)
             .When(x => x.VatRate.HasValue);
         RuleFor(x => x.Notes).MaximumLength(1500);
     }

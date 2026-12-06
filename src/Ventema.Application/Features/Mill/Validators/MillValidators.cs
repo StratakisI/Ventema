@@ -1,4 +1,5 @@
 using FluentValidation;
+using Ventema.Application.Common.Behaviors;
 using Ventema.Domain.Enums;
 
 namespace Ventema.Application.Features.Mill;
@@ -8,17 +9,17 @@ public class UpsertMillBatchPayloadValidator : AbstractValidator<UpsertMillBatch
     public UpsertMillBatchPayloadValidator()
     {
         RuleFor(x => x.MillName).MaximumLength(200);
-        RuleFor(x => x.OlivesWeightKg).GreaterThan(0m).LessThanOrEqualTo(5000000m);
-        RuleFor(x => x.OilProducedKg).GreaterThan(0m)
+        RuleFor(x => x.OlivesWeightKg).GreaterThan(0m).LessThanOrEqualTo(5000000m).MaxDecimalPlaces(2);
+        RuleFor(x => x.OilProducedKg).GreaterThan(0m).MaxDecimalPlaces(2)
             .Must((p, oil) => oil <= p.OlivesWeightKg)
             .WithMessage("Produced oil weight cannot exceed input olives weight.");
 
-        RuleFor(x => x.MillRetainedOilKg).GreaterThanOrEqualTo(0m);
-        RuleFor(x => x.MillRetainedPercent).InclusiveBetween(0m, 100m)
+        RuleFor(x => x.MillRetainedOilKg).GreaterThanOrEqualTo(0m).MaxDecimalPlaces(2);
+        RuleFor(x => x.MillRetainedPercent).InclusiveBetween(0m, 100m).MaxDecimalPlaces(2)
             .When(x => x.MillRetainedPercent.HasValue);
-        RuleFor(x => x.MillCashFeeNet).GreaterThanOrEqualTo(0m);
-        RuleFor(x => x.MillCashVatAmount).GreaterThanOrEqualTo(0m);
-        RuleFor(x => x.AcidityPercent).InclusiveBetween(0m, 20m)
+        RuleFor(x => x.MillCashFeeNet).GreaterThanOrEqualTo(0m).MaxDecimalPlaces(2);
+        RuleFor(x => x.MillCashVatAmount).GreaterThanOrEqualTo(0m).MaxDecimalPlaces(2);
+        RuleFor(x => x.AcidityPercent).InclusiveBetween(0m, 20m).MaxDecimalPlaces(2)
             .When(x => x.AcidityPercent.HasValue);
         RuleFor(x => x.ExtractionTempCelsius).InclusiveBetween(0m, 100m)
             .When(x => x.ExtractionTempCelsius.HasValue);

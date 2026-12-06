@@ -1,4 +1,5 @@
 using FluentValidation;
+using Ventema.Application.Common.Behaviors;
 using Ventema.Application.Common.Geo;
 using Ventema.Domain.Enums;
 
@@ -19,11 +20,11 @@ public class UpsertFieldPayloadValidator : AbstractValidator<UpsertFieldPayload>
         RuleFor(x => x.RentOilKgPerTree)
             .NotNull().WithMessage("Oil rent per tree is required for oil-rented fields.")
             .GreaterThan(0m).LessThanOrEqualTo(100m)
-            .Must(v => v.HasValue && v.Value == decimal.Truncate(v.Value))
-            .WithMessage("Oil rent per tree must be a whole number (no decimals).")
+            .MaxDecimalPlaces(3)
             .When(x => x.OwnershipType == FieldOwnershipType.RentedOilPerTree);
         RuleFor(x => x.LandlordName).MaximumLength(150);
         RuleFor(x => x.AreaStremmata).GreaterThan(0m).LessThanOrEqualTo(50000m)
+            .MaxDecimalPlaces(3)
             .When(x => x.AreaStremmata.HasValue);
 
         RuleFor(x => x.PinLatitude).InclusiveBetween(-90d, 90d)
