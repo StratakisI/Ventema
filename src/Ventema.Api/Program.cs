@@ -51,13 +51,28 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
-if (app.Configuration.GetValue<bool>("Database:AutoMigrateOnStartup"))
+if (app.Configuration.GetValue("Database:AutoMigrateOnStartup", true))
 {
     using var scope = app.Services.CreateScope();
+    var logger = scope.ServiceProvider.GetRequiredService<ILoggerFactory>().CreateLogger("StartupMigrations");
+
     var identityDb = scope.ServiceProvider.GetRequiredService<AppIdentityDbContext>();
+    var pendingIdentity = (await identityDb.Database.GetPendingMigrationsAsync()).ToList();
+    if (pendingIdentity.Count > 0)
+    {
+        logger.LogInformation("Applying {Count} pending Identity migrations: {Migrations}",
+            pendingIdentity.Count, string.Join(", ", pendingIdentity));
+        await identityDb.Database.MigrateAsync();
+    }
+
     var appDb = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
-    await identityDb.Database.MigrateAsync();
-    await appDb.Database.MigrateAsync();
+    var pendingApp = (await appDb.Database.GetPendingMigrationsAsync()).ToList();
+    if (pendingApp.Count > 0)
+    {
+        logger.LogInformation("Applying {Count} pending Domain migrations: {Migrations}",
+            pendingApp.Count, string.Join(", ", pendingApp));
+        await appDb.Database.MigrateAsync();
+    }
 }
 
 app.UseExceptionHandler();

@@ -161,6 +161,46 @@ public class DeleteFieldCommandHandler(
             asTracking: true,
             cancellationToken);
 
+        // Remove direct oil sales for this field
+        var directSales = await dbContext.OilSales
+            .Where(s => s.FieldId == field.Id)
+            .ToListAsync(cancellationToken);
+        if (directSales.Count > 0)
+        {
+            dbContext.OilSales.RemoveRange(directSales);
+        }
+
+        // Remove mill batch allocations for this field (and any single-field mill batches that only belonged to it)
+        var millAllocations = await dbContext.MillBatchFields
+            .Where(a => a.FieldId == field.Id)
+            .ToListAsync(cancellationToken);
+        if (millAllocations.Count > 0)
+        {
+            var affectedBatchIds = millAllocations.Select(a => a.MillBatchId).Distinct().ToList();
+            dbContext.MillBatchFields.RemoveRange(millAllocations);
+
+            var singleFieldBatches = await dbContext.MillBatches
+                .Where(b => affectedBatchIds.Contains(b.Id) && b.AllocationMode == MillAllocationMode.SingleField)
+                .ToListAsync(cancellationToken);
+            if (singleFieldBatches.Count > 0)
+            {
+                dbContext.MillBatches.RemoveRange(singleFieldBatches);
+            }
+        }
+
+        // Clean up dependent collections explicitly so both PostgreSQL and InMemory providers remove everything
+        var harvestLogs = await dbContext.HarvestLogs.Where(h => h.FieldId == field.Id).ToListAsync(cancellationToken);
+        if (harvestLogs.Count > 0) dbContext.HarvestLogs.RemoveRange(harvestLogs);
+
+        var careLogs = await dbContext.FieldCareLogs.Where(c => c.FieldId == field.Id).ToListAsync(cancellationToken);
+        if (careLogs.Count > 0) dbContext.FieldCareLogs.RemoveRange(careLogs);
+
+        var waterLogs = await dbContext.WaterLogs.Where(w => w.FieldId == field.Id).ToListAsync(cancellationToken);
+        if (waterLogs.Count > 0) dbContext.WaterLogs.RemoveRange(waterLogs);
+
+        var plans = await dbContext.SeasonFieldPlans.Where(p => p.FieldId == field.Id).ToListAsync(cancellationToken);
+        if (plans.Count > 0) dbContext.SeasonFieldPlans.RemoveRange(plans);
+
         dbContext.Fields.Remove(field);
         await dbContext.SaveChangesAsync(cancellationToken);
     }

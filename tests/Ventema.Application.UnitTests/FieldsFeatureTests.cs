@@ -5,7 +5,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Ventema.Application;
 using Ventema.Application.Common.Exceptions;
 using Ventema.Application.Common.Interfaces;
+using Ventema.Application.Features.Care;
 using Ventema.Application.Features.Fields;
+using Ventema.Application.Features.Harvests;
+using Ventema.Application.Features.Mill;
+using Ventema.Application.Features.Sales;
+using Ventema.Application.Features.Seasons;
+using Ventema.Application.Features.Water;
 using Ventema.Domain.Entities;
 using Ventema.Domain.Enums;
 using Ventema.Infrastructure.Persistence;
@@ -273,12 +279,20 @@ public class FieldsFeatureTests
                 OwnershipType: FieldOwnershipType.RentedCash,
                 AnnualRentCash: 250.50m))));
 
-        // Float oil-per-tree rent rejected
+        // Float oil-per-tree rent now succeeds (up to 3 decimal places)
+        var validOilRent = await mediator.Send(new CreateFieldCommand(new UpsertFieldPayload(
+            Name: "Ενοίκιο σε Λάδι",
+            OwnershipType: FieldOwnershipType.RentedOilPerTree,
+            RentOilKgPerTree: 1.5m)));
+
+        Assert.Equal(1.5m, validOilRent.RentOilKgPerTree);
+
+        // Too many decimal places on oil-per-tree rent rejected
         await Assert.ThrowsAsync<ValidationException>(() =>
             mediator.Send(new CreateFieldCommand(new UpsertFieldPayload(
                 Name: "Ενοίκιο 2",
                 OwnershipType: FieldOwnershipType.RentedOilPerTree,
-                RentOilKgPerTree: 1.5m))));
+                RentOilKgPerTree: 1.5555m))));
 
         // Missing rent rejected
         await Assert.ThrowsAsync<ValidationException>(() =>
@@ -294,5 +308,61 @@ public class FieldsFeatureTests
             AnnualRentCash: 400m)));
 
         Assert.Equal(400m, validCash.AnnualRentCash);
+    }
+
+    [Fact]
+    public async Task DeleteField_Removes_All_Related_Data_Cleanly()
+    {
+        var ownerId = Guid.CreateVersion7();
+        var (provider, userCtx) = BuildTestProvider($"fields_delete_all_{Guid.NewGuid():N}");
+        await using var _ = provider;
+
+        using (var seed = provider.CreateScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.UserProfiles.Add(new UserProfile { Id = ownerId, Email = "del@ventema.gr", DisplayName = "Νίκος" });
+            await db.SaveChangesAsync();
+        }
+
+        userCtx.UserId = ownerId;
+        using var scope = provider.CreateScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+
+        var field = await mediator.Send(new CreateFieldCommand(new UpsertFieldPayload(
+            Name: "Προς Διαγραφή",
+            TotalTreeCount: 50,
+            TreeGroups: [new FieldTreeGroupInput("Ομάδα Α", 50)])));
+
+        await mediator.Send(new AddFieldStakeholderCommand(
+            field.Id, "Συνεργάτης", null, FieldAccessRole.Viewer, StakeholderRelationship.CoOwner, 20m, 0m));
+
+        var season = await mediator.Send(new CreateHarvestSeasonCommand(2026));
+        await mediator.Send(new UpsertSeasonFieldPlanCommand(season.Id, field.Id));
+        await mediator.Send(new CreateHarvestLogCommand(season.Id, new UpsertHarvestLogPayload(
+            field.Id, new DateOnly(2026, 12, 1), HarvestContainerType.Sack, 10m, 45m)));
+        await mediator.Send(new CreateMillBatchCommand(season.Id, new UpsertMillBatchPayload(
+            new DateOnly(2026, 12, 2), "Mill", 450m, 90m,
+            AllocationMode: MillAllocationMode.SingleField,
+            FieldAllocations: [new MillFieldAllocationInput(field.Id)])));
+        await mediator.Send(new CreateFieldCareLogCommand(season.Id, new UpsertFieldCareLogPayload(
+            field.Id, CareCategory.Fertilizer, new DateOnly(2026, 3, 1), NetCost: 50m)));
+        await mediator.Send(new CreateWaterLogCommand(season.Id, new UpsertWaterLogPayload(
+            field.Id, WaterSourceType.Rainfall, new DateOnly(2026, 10, 1), RainfallMm: 20m)));
+        await mediator.Send(new CreateOilSaleCommand(season.Id, new UpsertOilSalePayload(
+            new DateOnly(2026, 12, 5), 50m, 8m, FieldId: field.Id)));
+
+        await mediator.Send(new DeleteFieldCommand(field.Id));
+
+        var verifyDb = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+        Assert.Empty(verifyDb.Fields.Where(f => f.Id == field.Id));
+        Assert.Empty(verifyDb.FieldTreeGroups.Where(g => g.FieldId == field.Id));
+        Assert.Empty(verifyDb.FieldStakeholders.Where(s => s.FieldId == field.Id));
+        Assert.Empty(verifyDb.SeasonFieldPlans.Where(p => p.FieldId == field.Id));
+        Assert.Empty(verifyDb.HarvestLogs.Where(h => h.FieldId == field.Id));
+        Assert.Empty(verifyDb.MillBatchFields.Where(a => a.FieldId == field.Id));
+        Assert.Empty(verifyDb.MillBatches.Where(b => b.SeasonId == season.Id));
+        Assert.Empty(verifyDb.FieldCareLogs.Where(c => c.FieldId == field.Id));
+        Assert.Empty(verifyDb.WaterLogs.Where(w => w.FieldId == field.Id));
+        Assert.Empty(verifyDb.OilSales.Where(s => s.FieldId == field.Id));
     }
 }

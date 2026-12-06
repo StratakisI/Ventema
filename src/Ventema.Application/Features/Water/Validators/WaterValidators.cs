@@ -1,4 +1,5 @@
 using FluentValidation;
+using Ventema.Application.Common.Behaviors;
 
 namespace Ventema.Application.Features.Water;
 
@@ -8,13 +9,13 @@ public class UpsertWaterLogPayloadValidator : AbstractValidator<UpsertWaterLogPa
     {
         RuleFor(x => x.FieldId).NotEmpty();
         RuleFor(x => x.SourceType).IsInEnum();
-        RuleFor(x => x.DurationHours).GreaterThan(0m).LessThanOrEqualTo(720m)
+        RuleFor(x => x.DurationHours).GreaterThan(0m).LessThanOrEqualTo(720m).MaxDecimalPlaces(2)
             .When(x => x.DurationHours.HasValue);
-        RuleFor(x => x.WaterVolumeCubicMeters).GreaterThan(0m).LessThanOrEqualTo(1000000m)
+        RuleFor(x => x.WaterVolumeCubicMeters).GreaterThan(0m).LessThanOrEqualTo(1000000m).MaxDecimalPlaces(2)
             .When(x => x.WaterVolumeCubicMeters.HasValue);
-        RuleFor(x => x.RainfallMm).GreaterThan(0m).LessThanOrEqualTo(2000m)
+        RuleFor(x => x.RainfallMm).GreaterThan(0m).LessThanOrEqualTo(2000m).MaxDecimalPlaces(2)
             .When(x => x.RainfallMm.HasValue);
-        RuleFor(x => x.Cost).GreaterThanOrEqualTo(0m).LessThanOrEqualTo(100000m)
+        RuleFor(x => x.Cost).GreaterThanOrEqualTo(0m).LessThanOrEqualTo(100000m).MaxDecimalPlaces(2)
             .When(x => x.Cost.HasValue);
         RuleFor(x => x.Notes).MaximumLength(1000);
     }
