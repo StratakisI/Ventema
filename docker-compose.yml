@@ -1,0 +1,85 @@
+services:
+  ventema.db:
+    image: postgres:17-alpine
+    container_name: ventema_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ventema
+    ports:
+      - "5432:5432"
+    volumes:
+      - ventema_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ventema"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ventema-net
+
+  ventema.identity.db:
+    image: postgres:17-alpine
+    container_name: ventema_identity_db
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_DB: ventema_identity
+    ports:
+      - "5433:5432"
+    volumes:
+      - ventema_identity_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ventema_identity"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ventema-net
+
+  # Vendor-agnostic OpenTelemetry Collector + Grafana + Loki (logs) + Tempo (traces) + Prometheus (metrics)
+  otel-lgtm:
+    image: grafana/otel-lgtm:latest
+    container_name: ventema_observability
+    ports:
+      - "3000:3000"   # Grafana UI (admin / admin)
+      - "4317:4317"   # OTLP gRPC receiver
+      - "4318:4318"   # OTLP HTTP receiver
+    volumes:
+      - ventema_grafana_data:/data
+    networks:
+      - ventema-net
+
+  ventema.api:
+    build:
+      context: .
+      dockerfile: src/Ventema.Api/Dockerfile
+    container_name: ventema_api
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_URLS=http://+:8080
+      - ConnectionStrings__DefaultConnection=Host=ventema.db;Port=5432;Database=ventema;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+      - ConnectionStrings__IdentityConnection=Host=ventema.identity.db;Port=5432;Database=ventema_identity;Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
+      - OTEL_SERVICE_NAME=Ventema.Api
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-lgtm:4317
+      - OTEL_EXPORTER_OTLP_PROTOCOL=grpc
+    ports:
+      - "5000:8080"
+    depends_on:
+      ventema.db:
+        condition: service_healthy
+      ventema.identity.db:
+        condition: service_healthy
+      otel-lgtm:
+        condition: service_started
+    networks:
+      - ventema-net
+
+volumes:
+  ventema_pgdata:
+  ventema_identity_pgdata:
+  ventema_grafana_data:
+
+networks:
+  ventema-net:
+    driver: bridge
