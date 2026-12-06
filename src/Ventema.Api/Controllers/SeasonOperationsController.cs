@@ -160,4 +160,28 @@ public class SeasonOperationsController(IMediator mediator) : ControllerBase
         await mediator.Send(new DeleteOilSaleCommand(seasonId, saleId), cancellationToken);
         return NoContent();
     }
+
+    // --- Oil Rent & Misaka Deliveries ---
+
+    [HttpPost("distributions")]
+    [ProducesResponseType(typeof(OilDistributionDto), StatusCodes.Status201Created)]
+    public async Task<ActionResult<OilDistributionDto>> CreateDistribution(
+        Guid seasonId,
+        [FromBody] CreateOilDistributionPayload request,
+        CancellationToken cancellationToken)
+    {
+        var created = await mediator.Send(new CreateOilDistributionCommand(seasonId, request), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    [HttpDelete("distributions/{distributionId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteDistribution(
+        Guid seasonId,
+        Guid distributionId,
+        CancellationToken cancellationToken)
+    {
+        await mediator.Send(new DeleteOilDistributionCommand(seasonId, distributionId), cancellationToken);
+        return NoContent();
+    }
 }

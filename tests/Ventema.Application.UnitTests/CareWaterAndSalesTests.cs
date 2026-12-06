@@ -34,6 +34,18 @@ public class CareWaterAndSalesTests
             Task.FromResult<IReadOnlyList<DailyForecastDto>>([]);
     }
 
+    private static ServiceProvider Build(Guid userId)
+    {
+        var dbName = $"sales_{Guid.NewGuid():N}";
+        var services = new ServiceCollection();
+        services.AddApplication();
+        services.AddDbContext<ApplicationDbContext>(opts => opts.UseInMemoryDatabase(dbName));
+        services.AddScoped<IApplicationDbContext>(sp => sp.GetRequiredService<ApplicationDbContext>());
+        services.AddSingleton<ICurrentUserService>(new TestUserContext(userId));
+        services.AddSingleton<IWeatherForecastService>(new EmptyWeatherService());
+        return services.BuildServiceProvider();
+    }
+
     [Fact]
     public async Task CareLogs_AutoIrrigatedVolume_And_VatAwareOilSales_Compute_Accurately()
     {
@@ -176,5 +188,104 @@ public class CareWaterAndSalesTests
         Assert.Equal(400m, salesOverview.TotalNetOilProducedKg);
         Assert.Equal(250m, salesOverview.TotalOilSoldKg);
         Assert.Equal(150m, salesOverview.RemainingUnsoldOilKg); // 400 - 250 = 150 kg unsold stock!
+    }
+
+    [Fact]
+    public async Task Cannot_Sell_More_Than_Unsold_Oil_And_Can_Track_Rent_And_Misaka_Deliveries()
+    {
+        var userId = Guid.CreateVersion7();
+        await using var provider = Build(userId);
+
+        using (var seed = provider.CreateScope())
+        {
+            var db = seed.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+            db.UserProfiles.Add(new UserProfile { Id = userId, Email = "g@ventema.gr", DisplayName = "Grower" });
+            await db.SaveChangesAsync();
+        }
+
+        using var scope = provider.CreateScope();
+        var mediator = scope.ServiceProvider.GetRequiredService<IMediator>();
+        var dbCtx = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
+
+        // Field 1: RentedOilPerTree (100 trees * 1.5 kg = 150 kg rent)
+        var rentedField = new Field
+        {
+            OwnerId = userId,
+            Name = "Νοικιασμένο",
+            TotalTreeCount = 100,
+            OwnershipType = FieldOwnershipType.RentedOilPerTree,
+            RentOilKgPerTree = 1.5m
+        };
+
+        // Field 2: Misaka (50% partner share)
+        var misakaField = new Field
+        {
+            OwnerId = userId,
+            Name = "Μισακά",
+            TotalTreeCount = 60,
+            OwnershipType = FieldOwnershipType.Misaka,
+            Stakeholders =
+            [
+                new FieldStakeholder
+                {
+                    ExternalName = "Συνεργάτης",
+                    AccessRole = FieldAccessRole.Viewer,
+                    RelationshipType = StakeholderRelationship.CoOwner,
+                    NetOilSharePercent = 50m,
+                    ExpenseSharePercent = 50m
+                }
+            ]
+        };
+
+        dbCtx.Fields.AddRange(rentedField, misakaField);
+        await dbCtx.SaveChangesAsync();
+
+        var season = await mediator.Send(new CreateHarvestSeasonCommand(2026));
+
+        // Rented field produces 350 kg net -> your share = 350 - 150 = 200 kg
+        await mediator.Send(new CreateMillBatchCommand(season.Id, new UpsertMillBatchPayload(
+            new DateOnly(2026, 11, 20), "Mill A", 1750m, 350m,
+            AllocationMode: MillAllocationMode.SingleField,
+            FieldAllocations: [new MillFieldAllocationInput(rentedField.Id)])));
+
+        // Misaka field produces 200 kg net -> your share = 100 kg, partner = 100 kg
+        await mediator.Send(new CreateMillBatchCommand(season.Id, new UpsertMillBatchPayload(
+            new DateOnly(2026, 11, 22), "Mill B", 1000m, 200m,
+            AllocationMode: MillAllocationMode.SingleField,
+            FieldAllocations: [new MillFieldAllocationInput(misakaField.Id)])));
+
+        // Trying to sell 250 kg from rentedField (only 200 kg yours) should fail with ConflictException
+        await Assert.ThrowsAsync<Ventema.Application.Common.Exceptions.ConflictException>(() =>
+            mediator.Send(new CreateOilSaleCommand(season.Id, new UpsertOilSalePayload(
+                new DateOnly(2026, 12, 1), 250m, 7m, FieldId: rentedField.Id))));
+
+        // Selling 200 kg from rentedField succeeds
+        await mediator.Send(new CreateOilSaleCommand(season.Id, new UpsertOilSalePayload(
+            new DateOnly(2026, 12, 1), 200m, 7m, FieldId: rentedField.Id)));
+
+        // Mark oil rent (150 kg) and misaka partner oil (100 kg) as delivered
+        var rentDist = await mediator.Send(new CreateOilDistributionCommand(season.Id, new CreateOilDistributionPayload(
+            rentedField.Id, OilDistributionType.OilRent, new DateOnly(2026, 12, 2), 150m, RecipientName: "Ιδιοκτήτης")));
+
+        var misakaDist = await mediator.Send(new CreateOilDistributionCommand(season.Id, new CreateOilDistributionPayload(
+            misakaField.Id, OilDistributionType.MisakaShare, new DateOnly(2026, 12, 2), 100m, RecipientName: "Συνεργάτης")));
+
+        var overview = await mediator.Send(new GetSeasonOilSalesQuery(season.Id));
+        Assert.Equal(550m, overview.TotalNetOilProducedKg);
+        Assert.Equal(300m, overview.YourNetOilKg);
+        Assert.Equal(100m, overview.YourRemainingUnsoldOilKg);
+        Assert.Equal(150m, overview.OilRentOwedKg);
+        Assert.Equal(150m, overview.OilRentDeliveredKg);
+        Assert.Equal(100m, overview.MisakaPartnerOilOwedKg);
+        Assert.Equal(100m, overview.MisakaPartnerOilDeliveredKg);
+        Assert.Equal(2, overview.Distributions.Count);
+        Assert.All(overview.Obligations, o => Assert.Equal(0m, o.PendingOilKg));
+
+        // Undo rent distribution
+        await mediator.Send(new DeleteOilDistributionCommand(season.Id, rentDist.Id));
+        var afterUndo = await mediator.Send(new GetSeasonOilSalesQuery(season.Id));
+        Assert.Equal(0m, afterUndo.OilRentDeliveredKg);
+        Assert.Single(afterUndo.Distributions);
+        Assert.Equal(misakaDist.Id, afterUndo.Distributions[0].Id);
     }
 }

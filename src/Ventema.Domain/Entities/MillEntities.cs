@@ -3,10 +3,31 @@ using Ventema.Domain.Enums;
 
 namespace Ventema.Domain.Entities;
 
+public class SeasonMill : BaseAuditableEntity
+{
+    public Guid SeasonId { get; set; }
+    public HarvestSeason Season { get; set; } = null!;
+
+    public string Name { get; set; } = string.Empty;
+    public string? Location { get; set; }
+
+    public MillPaymentMethod DefaultPaymentMethod { get; set; } = MillPaymentMethod.OilRetention;
+    public decimal? DefaultRetainedPercent { get; set; }
+    public decimal? DefaultCashRatePerKgOlives { get; set; }
+    public decimal DefaultCashVatRate { get; set; } = 13m;
+    public ExtractionTemperatureClass DefaultExtractionTempClass { get; set; } = ExtractionTemperatureClass.ColdExtraction;
+    public string? Notes { get; set; }
+
+    public ICollection<MillBatch> Batches { get; set; } = new List<MillBatch>();
+}
+
 public class MillBatch : BaseAuditableEntity
 {
     public Guid SeasonId { get; set; }
     public HarvestSeason Season { get; set; } = null!;
+
+    public Guid? SeasonMillId { get; set; }
+    public SeasonMill? SeasonMill { get; set; }
 
     public Guid CreatedByUserId { get; set; }
     public UserProfile CreatedByUser { get; set; } = null!;

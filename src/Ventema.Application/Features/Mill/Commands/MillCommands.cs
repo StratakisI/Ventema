@@ -55,8 +55,19 @@ public class CreateMillBatchCommandHandler(
         UpsertMillBatchPayload data,
         CancellationToken cancellationToken)
     {
+        batch.SeasonMillId = data.SeasonMillId;
+        string? savedMillName = null;
+        if (data.SeasonMillId.HasValue)
+        {
+            var savedMill = await dbContext.SeasonMills
+                .AsNoTracking()
+                .FirstOrDefaultAsync(m => m.Id == data.SeasonMillId.Value && m.SeasonId == seasonId, cancellationToken)
+                ?? throw new NotFoundException("Selected season mill was not found.");
+            savedMillName = savedMill.Name;
+        }
+
         batch.MillDate = data.MillDate;
-        batch.MillName = string.IsNullOrWhiteSpace(data.MillName) ? null : data.MillName.Trim();
+        batch.MillName = string.IsNullOrWhiteSpace(data.MillName) ? savedMillName : data.MillName.Trim();
         batch.OlivesWeightKg = data.OlivesWeightKg;
         batch.OilProducedKg = data.OilProducedKg;
         batch.PaymentMethod = data.PaymentMethod;

@@ -209,4 +209,50 @@ public class SeasonsController(IMediator mediator) : ControllerBase
         await mediator.Send(new DeleteMillBatchCommand(seasonId, batchId), cancellationToken);
         return NoContent();
     }
+
+    // --- Saved Olive Mills (Per Season Tariffs) ---
+
+    [HttpGet("{seasonId:guid}/mills")]
+    [ProducesResponseType(typeof(IReadOnlyList<SeasonMillDto>), StatusCodes.Status200OK)]
+    public async Task<ActionResult<IReadOnlyList<SeasonMillDto>>> GetSeasonMills(
+        Guid seasonId,
+        CancellationToken cancellationToken)
+    {
+        var mills = await mediator.Send(new GetSeasonMillsQuery(seasonId), cancellationToken);
+        return Ok(mills);
+    }
+
+    [HttpPost("{seasonId:guid}/mills")]
+    [ProducesResponseType(typeof(SeasonMillDto), StatusCodes.Status201Created)]
+    public async Task<ActionResult<SeasonMillDto>> CreateSeasonMill(
+        Guid seasonId,
+        [FromBody] UpsertSeasonMillPayload request,
+        CancellationToken cancellationToken)
+    {
+        var created = await mediator.Send(new CreateSeasonMillCommand(seasonId, request), cancellationToken);
+        return StatusCode(StatusCodes.Status201Created, created);
+    }
+
+    [HttpPut("{seasonId:guid}/mills/{millId:guid}")]
+    [ProducesResponseType(typeof(SeasonMillDto), StatusCodes.Status200OK)]
+    public async Task<ActionResult<SeasonMillDto>> UpdateSeasonMill(
+        Guid seasonId,
+        Guid millId,
+        [FromBody] UpsertSeasonMillPayload request,
+        CancellationToken cancellationToken)
+    {
+        var updated = await mediator.Send(new UpdateSeasonMillCommand(seasonId, millId, request), cancellationToken);
+        return Ok(updated);
+    }
+
+    [HttpDelete("{seasonId:guid}/mills/{millId:guid}")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> DeleteSeasonMill(
+        Guid seasonId,
+        Guid millId,
+        CancellationToken cancellationToken)
+    {
+        await mediator.Send(new DeleteSeasonMillCommand(seasonId, millId), cancellationToken);
+        return NoContent();
+    }
 }

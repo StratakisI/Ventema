@@ -9,6 +9,33 @@ using Ventema.Domain.Enums;
 
 namespace Ventema.Application.Features.Mill;
 
+public record GetSeasonMillsQuery(Guid SeasonId) : IRequest<IReadOnlyList<SeasonMillDto>>;
+
+public class GetSeasonMillsQueryHandler(
+    IApplicationDbContext dbContext,
+    ICurrentUserService currentUser)
+    : IRequestHandler<GetSeasonMillsQuery, IReadOnlyList<SeasonMillDto>>
+{
+    public async Task<IReadOnlyList<SeasonMillDto>> Handle(
+        GetSeasonMillsQuery request,
+        CancellationToken cancellationToken)
+    {
+        var userId = currentUser.UserId
+            ?? throw new UnauthorizedAppException("User is not authenticated.");
+
+        await SeasonAccessEvaluator.LoadAccessibleSeasonAsync(
+            dbContext, request.SeasonId, userId, asTracking: false, cancellationToken);
+
+        var mills = await dbContext.SeasonMills
+            .AsNoTracking()
+            .Where(m => m.SeasonId == request.SeasonId)
+            .OrderBy(m => m.Name)
+            .ToListAsync(cancellationToken);
+
+        return mills.Select(SeasonMillMapper.ToDto).ToList();
+    }
+}
+
 public record GetMillBatchesQuery(Guid SeasonId, Guid? FieldId = null) : IRequest<SeasonMillOverviewDto>;
 
 public class GetMillBatchesQueryHandler(
@@ -36,6 +63,7 @@ public class GetMillBatchesQueryHandler(
 
         IQueryable<MillBatch> query = dbContext.MillBatches
             .AsNoTracking()
+            .Include(b => b.SeasonMill)
             .Include(b => b.FieldAllocations)
                 .ThenInclude(a => a.Field)
             .Where(b => b.SeasonId == request.SeasonId);

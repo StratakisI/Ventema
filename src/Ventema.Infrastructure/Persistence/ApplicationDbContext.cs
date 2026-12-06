@@ -21,10 +21,12 @@ public class ApplicationDbContext : DbContext, IApplicationDbContext
     public DbSet<SeasonFieldPlan> SeasonFieldPlans => Set<SeasonFieldPlan>();
     public DbSet<HarvestLog> HarvestLogs => Set<HarvestLog>();
     public DbSet<MillBatch> MillBatches => Set<MillBatch>();
+    public DbSet<SeasonMill> SeasonMills => Set<SeasonMill>();
     public DbSet<MillBatchField> MillBatchFields => Set<MillBatchField>();
     public DbSet<FieldCareLog> FieldCareLogs => Set<FieldCareLog>();
     public DbSet<WaterLog> WaterLogs => Set<WaterLog>();
     public DbSet<OilSale> OilSales => Set<OilSale>();
+    public DbSet<OilDistribution> OilDistributions => Set<OilDistribution>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

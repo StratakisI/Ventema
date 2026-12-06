@@ -502,6 +502,9 @@ namespace Ventema.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("SeasonId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid?>("SeasonMillId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTimeOffset>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -514,6 +517,8 @@ namespace Ventema.Infrastructure.Persistence.Migrations
                     b.HasIndex("CreatedByUserId");
 
                     b.HasIndex("SeasonId");
+
+                    b.HasIndex("SeasonMillId");
 
                     b.ToTable("MillBatches");
                 });
@@ -563,6 +568,53 @@ namespace Ventema.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("MillBatchFields");
+                });
+
+            modelBuilder.Entity("Ventema.Domain.Entities.OilDistribution", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateOnly>("DeliveryDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("DistributionType")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("FieldId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1500)
+                        .HasColumnType("character varying(1500)");
+
+                    b.Property<decimal>("QuantityOilKg")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("RecipientName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<Guid>("SeasonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("StakeholderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("FieldId");
+
+                    b.HasIndex("SeasonId", "FieldId");
+
+                    b.ToTable("OilDistributions");
                 });
 
             modelBuilder.Entity("Ventema.Domain.Entities.OilSale", b =>
@@ -674,6 +726,59 @@ namespace Ventema.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("SeasonFieldPlans");
+                });
+
+            modelBuilder.Entity("Ventema.Domain.Entities.SeasonMill", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("DefaultCashRatePerKgOlives")
+                        .HasPrecision(8, 4)
+                        .HasColumnType("numeric(8,4)");
+
+                    b.Property<decimal>("DefaultCashVatRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<int>("DefaultExtractionTempClass")
+                        .HasColumnType("integer");
+
+                    b.Property<int>("DefaultPaymentMethod")
+                        .HasColumnType("integer");
+
+                    b.Property<decimal?>("DefaultRetainedPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid>("SeasonId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SeasonId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("SeasonMills");
                 });
 
             modelBuilder.Entity("Ventema.Domain.Entities.UserProfile", b =>
@@ -888,9 +993,16 @@ namespace Ventema.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("Ventema.Domain.Entities.SeasonMill", "SeasonMill")
+                        .WithMany("Batches")
+                        .HasForeignKey("SeasonMillId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
                     b.Navigation("CreatedByUser");
 
                     b.Navigation("Season");
+
+                    b.Navigation("SeasonMill");
                 });
 
             modelBuilder.Entity("Ventema.Domain.Entities.MillBatchField", b =>
@@ -910,6 +1022,25 @@ namespace Ventema.Infrastructure.Persistence.Migrations
                     b.Navigation("Field");
 
                     b.Navigation("MillBatch");
+                });
+
+            modelBuilder.Entity("Ventema.Domain.Entities.OilDistribution", b =>
+                {
+                    b.HasOne("Ventema.Domain.Entities.Field", "Field")
+                        .WithMany()
+                        .HasForeignKey("FieldId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Ventema.Domain.Entities.HarvestSeason", "Season")
+                        .WithMany()
+                        .HasForeignKey("SeasonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Field");
+
+                    b.Navigation("Season");
                 });
 
             modelBuilder.Entity("Ventema.Domain.Entities.OilSale", b =>
@@ -945,6 +1076,17 @@ namespace Ventema.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Field");
+
+                    b.Navigation("Season");
+                });
+
+            modelBuilder.Entity("Ventema.Domain.Entities.SeasonMill", b =>
+                {
+                    b.HasOne("Ventema.Domain.Entities.HarvestSeason", "Season")
+                        .WithMany("Mills")
+                        .HasForeignKey("SeasonId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
 
                     b.Navigation("Season");
                 });
@@ -997,6 +1139,8 @@ namespace Ventema.Infrastructure.Persistence.Migrations
 
                     b.Navigation("MillBatches");
 
+                    b.Navigation("Mills");
+
                     b.Navigation("OilSales");
 
                     b.Navigation("WaterLogs");
@@ -1005,6 +1149,11 @@ namespace Ventema.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Ventema.Domain.Entities.MillBatch", b =>
                 {
                     b.Navigation("FieldAllocations");
+                });
+
+            modelBuilder.Entity("Ventema.Domain.Entities.SeasonMill", b =>
+                {
+                    b.Navigation("Batches");
                 });
 
             modelBuilder.Entity("Ventema.Domain.Entities.UserProfile", b =>

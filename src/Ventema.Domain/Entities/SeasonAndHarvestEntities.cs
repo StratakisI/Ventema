@@ -18,6 +18,7 @@ public class HarvestSeason : BaseAuditableEntity
     public ICollection<SeasonFieldPlan> FieldPlans { get; set; } = new List<SeasonFieldPlan>();
     public ICollection<HarvestLog> HarvestLogs { get; set; } = new List<HarvestLog>();
     public ICollection<MillBatch> MillBatches { get; set; } = new List<MillBatch>();
+    public ICollection<SeasonMill> Mills { get; set; } = new List<SeasonMill>();
     public ICollection<FieldCareLog> CareLogs { get; set; } = new List<FieldCareLog>();
     public ICollection<WaterLog> WaterLogs { get; set; } = new List<WaterLog>();
     public ICollection<OilSale> OilSales { get; set; } = new List<OilSale>();
